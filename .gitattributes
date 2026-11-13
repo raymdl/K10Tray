@@ -1,0 +1,6 @@
+* text=auto
+*.bin binary
+*.exe binary
+*.ico binary
+*.patch eol=lf
+*.sh eol=lf

@@ -1,0 +1,180 @@
+diff --git a/keyboards/keychron/common/analog_matrix/analog_matrix.c b/keyboards/keychron/common/analog_matrix/analog_matrix.c
+index 9b24c4c..84d9aa3 100644
+--- a/keyboards/keychron/common/analog_matrix/analog_matrix.c
++++ b/keyboards/keychron/common/analog_matrix/analog_matrix.c
+@@ -883,7 +883,8 @@ void analog_matrix_rx(uint8_t *data, uint8_t length) {
+             uint8_t  index  = data[2];
+             uint16_t offset = (data[4] << 8) | data[3];
+             uint8_t  size   = data[5];
+-            success         = profile_get_raw_data(index, offset, size, &data[6]);
++            // The reply payload starts at data[6]; never write past the packet
++            success         = (length >= 6 && size <= length - 6) && profile_get_raw_data(index, offset, size, &data[6]);
+         } break;
+ 
+         case AMC_SET_PROFILE_NAME:
+diff --git a/keyboards/keychron/common/analog_matrix/profile.c b/keyboards/keychron/common/analog_matrix/profile.c
+index 1feff29..6b822b0 100644
+--- a/keyboards/keychron/common/analog_matrix/profile.c
++++ b/keyboards/keychron/common/analog_matrix/profile.c
+@@ -183,6 +183,7 @@ bool profile_get_raw_data(uint8_t prof_idx, uint16_t offset, uint8_t size, uint8
+ 
+     memset(data, 0, size);
+ 
++    if (offset >= PROFILE_SIZE) return true; // nothing to copy; avoids size underflow below
+     if (offset + size > PROFILE_SIZE) size = PROFILE_SIZE - offset;
+     memcpy(data, (uint8_t *)(&profile[prof_idx]) + offset, size);
+ 
+diff --git a/keyboards/keychron/common/keychron_common.c b/keyboards/keychron/common/keychron_common.c
+index ccfcfe8..747d41b 100644
+--- a/keyboards/keychron/common/keychron_common.c
++++ b/keyboards/keychron/common/keychron_common.c
+@@ -78,6 +78,12 @@ static uint8_t mac_keycode[4] = {
+     KC_RCMD,
+ };
+ 
++/* Keyboard-level hook: return true to drop this press/release of a key-combination keycode
++ * (KC_TASK, KC_FILE, ...) instead of sending the combination. */
++__attribute__((weak)) bool keychron_combo_blocked_kb(uint16_t keycode, bool pressed) {
++    return false;
++}
++
+ // clang-format off
+ static key_combination_t key_comb_list[] = {
+     {2, {KC_LWIN, KC_TAB}},
+@@ -214,6 +220,7 @@ bool process_record_keychron_common(uint16_t keycode, keyrecord_t *record) {
+ #ifdef MAC_LOCK_SCREEN_ENABLE
+         case KC_MLCK:
+ #endif
++            if (keychron_combo_blocked_kb(keycode, record->event.pressed)) return false;
+             if (record->event.pressed) {
+                 for (uint8_t i = 0; i < key_comb_list[keycode - KC_TASK].len; i++) {
+                     register_code(key_comb_list[keycode - KC_TASK].keycode[i]);
+diff --git a/keyboards/keychron/common/keychron_common.h b/keyboards/keychron/common/keychron_common.h
+index a694082..d01c888 100644
+--- a/keyboards/keychron/common/keychron_common.h
++++ b/keyboards/keychron/common/keychron_common.h
+@@ -138,6 +138,7 @@ typedef struct PACKED {
+ 
+ void keychron_common_init(void);
+ bool process_record_keychron_common(uint16_t keycode, keyrecord_t *record);
++bool keychron_combo_blocked_kb(uint16_t keycode, bool pressed);
+ void keychron_common_task(void);
+ 
+ #ifdef ENCODER_ENABLE
+diff --git a/keyboards/keychron/common/keychron_raw_hid.c b/keyboards/keychron/common/keychron_raw_hid.c
+index b3657af..88c442e 100644
+--- a/keyboards/keychron/common/keychron_raw_hid.c
++++ b/keyboards/keychron/common/keychron_raw_hid.c
+@@ -128,6 +128,12 @@ void kc_raw_hid_send(uint8_t src, uint8_t *data, uint8_t len) {
+ #    endif
+ }
+ 
++/* Keyboard-level hook for commands not handled here. Return true after filling
++ * the reply into data; it is sent back over the transport the request came from. */
++__attribute__((weak)) bool kc_raw_hid_rx_kb(uint8_t src, uint8_t *data, uint8_t length) {
++    return false;
++}
++
+ bool kc_raw_hid_rx(uint8_t src, uint8_t *data, uint8_t length) {
+ #    if defined(ANANLOG_MATRIX) && defined(VIA_ENABLE)
+     if (src == RAW_HID_SRC_USB && data[0] == id_get_keyboard_value && data[1] == id_switch_matrix_state) {
+@@ -264,7 +270,8 @@ bool kc_raw_hid_rx(uint8_t src, uint8_t *data, uint8_t length) {
+ 
+ #    endif
+         default:
+-            return false;
++            if (!kc_raw_hid_rx_kb(src, data, length)) return false;
++            break;
+     }
+ 
+     kc_raw_hid_send(src, data, length);
+diff --git a/keyboards/keychron/common/wireless/lpm.c b/keyboards/keychron/common/wireless/lpm.c
+index 5f4d622..87c8c78 100644
+--- a/keyboards/keychron/common/wireless/lpm.c
++++ b/keyboards/keychron/common/wireless/lpm.c
+@@ -73,9 +73,17 @@ inline void lpm_timer_reset(void) {
+     lpm_timer_buffer = timer_read32();
+ 
+ #ifdef ANANLOG_MATRIX
+-    if (wireless_get_state() == WT_CONNECTED)
++    if (wireless_get_state() == WT_CONNECTED) {
++#    ifdef LPM_FOLLOW_CONNECTED_IDLE_TIME
++        /* Stay fully awake for the user-configured auto-sleep timeout instead of a fixed time.
++         * The wireless module runs the same timeout itself; the margin keeps the two timers
++         * from expiring at the same moment, with the module's sleep event normally first. */
++        extern uint16_t connected_idle_time;
++        lpm_reset_time = ((uint32_t)connected_idle_time + 30) * 1000;
++#    else
+         lpm_reset_time = CONNECTED_PROCESS_TIME;
+-    else
++#    endif
++    } else
+ #endif
+         lpm_reset_time = DEFAULT_PROCESS_TIME;
+ }
+diff --git a/keyboards/keychron/common/wireless/wireless.c b/keyboards/keychron/common/wireless/wireless.c
+index f5483be..d80e6d8 100644
+--- a/keyboards/keychron/common/wireless/wireless.c
++++ b/keyboards/keychron/common/wireless/wireless.c
+@@ -610,7 +610,7 @@ void wireless_event_task(void) {
+ #if defined(RAW_ENABLE) && defined(WILRESS_RAW_ENABLE)
+             case EVT_RAW_HID:
+ #    ifdef VIA_ENABLE
+-                via_raw_hid_receive(RAW_HID_SRC_WIRELESS, event.params.raw_hid_data, 32);
++                raw_hid_receive(RAW_HID_SRC_WIRELESS, event.params.raw_hid_data, 32);
+ #    else
+                 kc_raw_hid_rx(RAW_HID_SRC_WIRELESS, event.params.raw_hid_data, 32);
+ #    endif
+diff --git a/keyboards/keychron/k10_he/ansi/keyboard.json b/keyboards/keychron/k10_he/ansi/keyboard.json
+index 2abacd4..1f2f56b 100644
+--- a/keyboards/keychron/k10_he/ansi/keyboard.json
++++ b/keyboards/keychron/k10_he/ansi/keyboard.json
+@@ -1,6 +1,6 @@
+ {
+     "usb": {
+-        "pid": "0x0EA0",
++        "pid": "0x0EA3",
+         "device_version": "1.1.1"
+     },
+     "layouts": {
+diff --git a/keyboards/keychron/k10_he/config.h b/keyboards/keychron/k10_he/config.h
+index b2df499..adff522 100644
+--- a/keyboards/keychron/k10_he/config.h
++++ b/keyboards/keychron/k10_he/config.h
+@@ -58,6 +58,12 @@
+ 
+ /* Wireless Configuration */
+ #ifdef LK_WIRELESS_ENABLE
++/* Accept raw HID commands from the host over the wireless link */
++#    define WILRESS_RAW_ENABLE
++
++/* Power the key sensors down after the Launcher "Auto-Sleep Timeout" instead of a fixed 30 minutes */
++#    define LPM_FOLLOW_CONNECTED_IDLE_TIME
++
+ /* Hardware Configuration */
+ #    define SPI_SCK_PIN A5
+ #    define SPI_MISO_PIN A6
+diff --git a/keyboards/keychron/k10_he/k10_he.c b/keyboards/keychron/k10_he/k10_he.c
+index 426f603..9734a2a 100644
+--- a/keyboards/keychron/k10_he/k10_he.c
++++ b/keyboards/keychron/k10_he/k10_he.c
+@@ -52,7 +52,10 @@ void keyboard_post_init_kb(void) {
+     keyboard_post_init_user();
+ }
+ 
++void host_status_task(void);
++
+ void keychron_task_kb(void) {
++    host_status_task();
+     if (power_on_indicator_timer) {
+         if (timer_elapsed32(power_on_indicator_timer) > POWER_ON_LED_DURATION) {
+             power_on_indicator_timer = 0;
+diff --git a/keyboards/keychron/k10_he/rules.mk b/keyboards/keychron/k10_he/rules.mk
+index 1a5f749..477dac9 100644
+--- a/keyboards/keychron/k10_he/rules.mk
++++ b/keyboards/keychron/k10_he/rules.mk
+@@ -15,3 +15,4 @@ include keyboards/keychron/common/wireless/wireless.mk
+ VPATH += $(TOP_DIR)/keyboards/keychron
+ 
+ OPT = 2
++SRC += host_status.c
