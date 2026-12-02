@@ -1,2 +1,4 @@
 app/config.ini
-app/K10Tray.log
+app/Switchboard.log
+app/battery-history.csv
+app/icon/preview.png

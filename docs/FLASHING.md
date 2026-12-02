@@ -37,7 +37,7 @@ sha256sum -c SHA256SUMS
 Then flash it, with the keyboard in DFU mode again:
 
 ```sh
-dfu-util -a 0 -d 0483:df11 -s 0x08000000:leave -D k10he_0ea3_custom_v5.bin
+dfu-util -a 0 -d 0483:df11 -s 0x08000000:leave -D k10he_0ea3_custom_v7.bin
 ```
 
 The keyboard restarts when it's done. Re-import your Launcher settings.
@@ -54,6 +54,6 @@ Accepting a firmware update in Keychron Launcher also gets you back to stock fir
 
 ## Notes
 
-- The 2.4 GHz receiver doesn't need flashing.
+- The 2.4 GHz receiver doesn't need flashing. If the keyboard stops working over 2.4 GHz and Device Manager shows the receiver as a *Bootloader device* (PID `0xD000`) instead of *Keychron Link* (`0xD030`), the receiver is in its own update mode, which Keychron Launcher can put it in; unplug it and plug it back in.
 - If the tray icon says **stock firmware**, the keyboard answered over USB but not to this firmware's command. Check that the flash finished and that Launcher hasn't updated the firmware since.
 - This firmware can't make *any* key wake the keyboard from sleep. The key sensors are unpowered while it sleeps, so that's a hardware limit.

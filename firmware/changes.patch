@@ -88,6 +88,50 @@ index b3657af..88c442e 100644
      }
  
      kc_raw_hid_send(src, data, length);
+diff --git a/keyboards/keychron/common/wireless/battery.c b/keyboards/keychron/common/wireless/battery.c
+index edc99b6..43203e9 100644
+--- a/keyboards/keychron/common/wireless/battery.c
++++ b/keyboards/keychron/common/wireless/battery.c
+@@ -59,6 +59,7 @@
+ 
+ static uint32_t bat_monitor_timer_buffer = 0;
+ static uint16_t voltage                  = FULL_VOLTAGE_VALUE;
++static uint16_t raw_voltage              = 0; // as measured, before the backlight correction (custom addition)
+ static uint8_t  bat_empty                = 0;
+ static uint8_t  critical_low             = 0;
+ static uint8_t  bat_state;
+@@ -118,6 +119,8 @@ __attribute__((weak)) void battery_calculate_voltage(bool src_bt, uint16_t value
+     return;
+ #endif
+ 
++    raw_voltage = voltage;
++
+ #ifdef LED_MATRIX_ENABLE
+     if (led_matrix_is_enabled()) {
+         /* We assumpt it is linear relationship*/
+@@ -145,6 +148,10 @@ uint16_t battery_get_voltage(void) {
+     return voltage;
+ }
+ 
++uint16_t battery_get_raw_voltage(void) {
++    return raw_voltage;
++}
++
+ uint8_t battery_get_percentage(void) {
+     if (voltage > FULL_VOLTAGE_VALUE) return 100;
+ 
+diff --git a/keyboards/keychron/common/wireless/battery.h b/keyboards/keychron/common/wireless/battery.h
+index b2c572e..524a9a7 100644
+--- a/keyboards/keychron/common/wireless/battery.h
++++ b/keyboards/keychron/common/wireless/battery.h
+@@ -54,6 +54,7 @@ void     battery_measure(void);
+ void     battery_calculate_voltage(bool vol_src_bt, uint16_t value);
+ void     battery_set_voltage(uint16_t value);
+ uint16_t battery_get_voltage(void);
++uint16_t battery_get_raw_voltage(void);
+ uint8_t  battery_get_percentage(void);
+ bool     battery_is_empty(void);
+ bool     battery_is_critical_low(void);
 diff --git a/keyboards/keychron/common/wireless/lpm.c b/keyboards/keychron/common/wireless/lpm.c
 index 5f4d622..87c8c78 100644
 --- a/keyboards/keychron/common/wireless/lpm.c
@@ -155,10 +199,24 @@ index b2df499..adff522 100644
  #    define SPI_SCK_PIN A5
  #    define SPI_MISO_PIN A6
 diff --git a/keyboards/keychron/k10_he/k10_he.c b/keyboards/keychron/k10_he/k10_he.c
-index 426f603..9734a2a 100644
+index 426f603..660d9c9 100644
 --- a/keyboards/keychron/k10_he/k10_he.c
 +++ b/keyboards/keychron/k10_he/k10_he.c
-@@ -52,7 +52,10 @@ void keyboard_post_init_kb(void) {
+@@ -22,10 +22,13 @@
+ 
+ static uint32_t power_on_indicator_timer;
+ 
++void host_status_os_switch(bool active);
++
+ #ifdef DIP_SWITCH_ENABLE
+ bool dip_switch_update_kb(uint8_t index, bool active) {
+     if (index == 0) {
+         default_layer_set(1UL << (active ? 0 : 2));
++        host_status_os_switch(active);
+     }
+     dip_switch_update_user(index, active);
+ #    if defined(LED_WIN_PIN) && defined(LED_MAC_PIN)
+@@ -52,7 +55,10 @@ void keyboard_post_init_kb(void) {
      keyboard_post_init_user();
  }
  

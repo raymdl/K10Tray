@@ -1,6 +1,6 @@
 # Custom firmware
 
-This is the source for `k10he_0ea3_custom_v5.bin`. It's Keychron's QMK fork with these changes:
+This is the source for `k10he_0ea3_custom_v7.bin`. It's Keychron's QMK fork with these changes:
 
 - `changes.patch`: changes to Keychron's existing files.
 - `host_status.c`: a new file, `keyboards/keychron/k10_he/host_status.c`.
@@ -11,7 +11,9 @@ The base is [Keychron/qmk_firmware](https://github.com/Keychron/qmk_firmware), b
 
 | Change | Files |
 |---|---|
-| New raw HID command `0xAF`: status, select HE profile, Windows-key lock. Also sends status updates over 2.4 GHz without being asked ([../docs/PROTOCOL.md](../docs/PROTOCOL.md)) | `host_status.c`, `k10_he.c`, `rules.mk` |
+| New raw HID command `0xAF`: status, select HE profile, Windows-key lock, profile names, backlight, base-layer override, key blocks. Also sends status updates over 2.4 GHz without being asked ([../docs/PROTOCOL.md](../docs/PROTOCOL.md)) | `host_status.c`, `k10_he.c`, `rules.mk` |
+| The battery voltage as measured, before Keychron's backlight correction, kept for the status packet (`battery_get_raw_voltage`) | `wireless/battery.c/.h` |
+| The Win/Mac switch handler tells `host_status.c` the switch position, for the base-layer override | `k10_he.c` |
 | Hook so a keyboard's own code can handle raw HID commands that Keychron's common code doesn't (`kc_raw_hid_rx_kb`) | `keychron_raw_hid.c` |
 | Hook so the Win+Tab / Win+E / Win+C keys can be blocked (`keychron_combo_blocked_kb`) | `keychron_common.c/.h` |
 | Accept raw HID over the 2.4 GHz receiver (`WILRESS_RAW_ENABLE`, Keychron's spelling), and fix the call in `wireless.c` that kept it from building | `config.h`, `wireless.c` |
@@ -41,4 +43,4 @@ The output is `keychron_k10_he_ansi_keychron.bin` in the `qmk_firmware` folder (
 
 ## Reproducibility
 
-Building these steps reproduces `k10he_0ea3_custom_v5.bin` byte for byte, except for two things: the build timestamp QMK embeds in the version string, and the last 4 bytes of the file, which change along with the timestamp. Check the prebuilt file against `SHA256SUMS`.
+Building these steps should reproduce `k10he_0ea3_custom_v7.bin` byte for byte, except for two things: the build timestamp QMK embeds in the version string, and the last 4 bytes of the file, which change along with the timestamp. Check the prebuilt file against `SHA256SUMS`.
