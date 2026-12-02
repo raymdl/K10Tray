@@ -127,6 +127,23 @@ class SteadyCombo : ComboBox
         }
         base.WndProc(ref m);
     }
+
+    // Windows slides the list open, drawing it half-painted with a white strip at the bottom and a jump at the end. Open it at once
+    // instead: the slide is a system setting only, so it is switched off for this opening (in memory, not saved or broadcast) and
+    // restored as soon as the list is shown.
+    [DllImport("user32.dll")] static extern bool SystemParametersInfo(int action, int param, ref bool value, int winIni);
+    [DllImport("user32.dll")] static extern bool SystemParametersInfo(int action, int param, IntPtr value, int winIni);
+
+    protected override void OnDropDown(EventArgs e)
+    {
+        bool slide = false;
+        if (SystemParametersInfo(0x1004, 0, ref slide, 0) && slide)   // SPI_GETCOMBOBOXANIMATION
+        {
+            SystemParametersInfo(0x1005, 0, IntPtr.Zero, 0);          // SPI_SETCOMBOBOXANIMATION off
+            BeginInvoke((Action)delegate { SystemParametersInfo(0x1005, 0, (IntPtr)1, 0); });
+        }
+        base.OnDropDown(e);
+    }
 }
 
 // A drop-down whose open list shows a second, dimmer line of detail under each choice that has one. The closed box shows the choice alone.
